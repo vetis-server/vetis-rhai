@@ -51,7 +51,7 @@ impl RhaiHook {
 }
 
 impl Hook for RhaiHook {
-    fn setup<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
+    fn init<'a>(&'a mut self) -> VetisFutureResult<'a, ()> {
         Box::pin(async move {
             let mut engine = Engine::new();
             engine
@@ -66,14 +66,10 @@ impl Hook for RhaiHook {
                     response::Response::set_status_code,
                 );
 
-            let matcher = if let Some(matcher_config) = self
+            let matcher = self
                 .config
                 .matcher()
-            {
-                Some(matcher_config.boxed_matcher())
-            } else {
-                None
-            };
+                .map(|matcher_config| matcher_config.boxed_matcher());
 
             self.engine = Some(Arc::new(engine));
             self.matcher = matcher;
@@ -128,9 +124,9 @@ impl Hook for RhaiHook {
                     .unwrap(),
             );
             script_request.set_method(
-                &request
+                request
                     .method()
-                    .to_string(),
+                    .as_ref(),
             );
 
             let script_request = Arc::new(script_request);
@@ -145,11 +141,7 @@ impl Hook for RhaiHook {
                 .contains_key(&script_path)
             {
                 let ast = engine
-                    .compile_file(
-                        script_path
-                            .clone()
-                            .into(),
-                    )
+                    .compile_file(script_path.clone())
                     .map_err(|e| {
                         //info!("Error: {}", e.to_string());
                         VetisError::hook(format_compact!(
@@ -186,7 +178,7 @@ impl Hook for RhaiHook {
             })
             .await
             .map_err(|e| {
-                VetisError::Handler(format_compact!("Could not execute script: {}", e.to_string()))
+                VetisError::Hook(format_compact!("Could not execute script: {}", e.to_string()))
             })?;
 
             let mut script_response = result.unwrap_or_else(|_f| {
@@ -200,9 +192,9 @@ impl Hook for RhaiHook {
                 .iter()
                 .try_fold(HeaderMap::default(), |mut acc, (name, value)| {
                     let header_name = HeaderName::from_str(name)
-                        .map_err(|e| VetisError::Handler(e.to_compact_string()))?;
+                        .map_err(|e| VetisError::Hook(e.to_compact_string()))?;
                     let header_value = HeaderValue::from_str(&value.to_string())
-                        .map_err(|e| VetisError::Handler(e.to_compact_string()))?;
+                        .map_err(|e| VetisError::Hook(e.to_compact_string()))?;
                     acc.insert(header_name, header_value);
                     Ok::<HeaderMap, VetisError>(acc)
                 })?;
@@ -210,17 +202,17 @@ impl Hook for RhaiHook {
             let status_code = script_response
                 .get_status_code()
                 .try_into()
-                .map_err(|e: TryFromIntError| VetisError::Handler(e.to_compact_string()))
+                .map_err(|e: TryFromIntError| VetisError::Hook(e.to_compact_string()))
                 .and_then(|status_code| {
                     StatusCode::from_u16(status_code)
-                        .map_err(|e| VetisError::Handler(e.to_compact_string()))
+                        .map_err(|e| VetisError::Hook(e.to_compact_string()))
                 })?;
 
             let response = Some(
                 Response::builder()
                     .status(status_code)
                     .headers(header_map)
-                    .bytes(&script_response.get_body()),
+                    .bytes(script_response.get_body()),
             );
 
             Ok((request, response))

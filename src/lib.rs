@@ -53,17 +53,12 @@ impl HookConfigBuilder {
     ///
     /// * `VetisResult<FlashConfig>` - The `StaticHookConfig` with the configured settings.
     pub fn build(self) -> VetisResult<HookConfig> {
-        Ok(HookConfig {
-            matcher: self
-                .matcher
-                .map_or(None, |val| Some(val)),
-            script: self.script,
-        })
+        Ok(HookConfig { matcher: self.matcher, script: self.script })
     }
 }
 
 /// Configuration for static file serving.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct HookConfig {
     matcher: Option<Box<dyn MatcherConfig>>,
     script: String,
@@ -71,9 +66,10 @@ pub struct HookConfig {
 
 #[typetag::serde(name = "rhai")]
 impl vetis::hook::HookConfig for HookConfig {
-    fn matcher(&self) -> Option<&Box<dyn MatcherConfig>> {
+    fn matcher(&self) -> Option<&dyn MatcherConfig> {
         self.matcher
             .as_ref()
+            .map(|m| m.as_ref())
     }
 
     fn boxed_clone(&self) -> Box<dyn vetis::hook::HookConfig> {
